@@ -1,0 +1,73 @@
+# Multimodal Spring AI lecture requests
+#
+# 1. Start the app first:
+#    SPRING_PROFILES_ACTIVE=mock ./gradlew --gradle-user-home .gradle-cache bootRun
+#
+# 2. Run each request below from IntelliJ HTTP Client or VS Code REST Client.
+#    Change baseUrl if you start the app on another port.
+
+@baseUrl = http://localhost:8080
+
+### 1. API info
+GET {{baseUrl}}/api/multimodal
+
+### 2. Actuator health
+GET {{baseUrl}}/actuator/health
+
+### 3. Generic image analysis
+POST {{baseUrl}}/api/multimodal/analyze-image
+Content-Type: multipart/form-data; boundary=SpringAiBoundary
+
+--SpringAiBoundary
+Content-Disposition: form-data; name="question"
+
+이 이미지에서 보이는 내용을 한국어로 설명해줘. 실제로 보이는 것과 추정한 것을 구분해줘.
+--SpringAiBoundary
+Content-Disposition: form-data; name="image"; filename="general-image-sample.png"
+Content-Type: image/png
+
+< ./assets/general-image-sample.png
+--SpringAiBoundary--
+
+### 4. UI screenshot review
+POST {{baseUrl}}/api/multimodal/review-ui
+Content-Type: multipart/form-data; boundary=SpringAiBoundary
+
+--SpringAiBoundary
+Content-Disposition: form-data; name="context"
+
+쇼핑몰 결제 화면입니다. 모바일 사용자 기준으로 다음 행동이 명확한지 리뷰해주세요.
+--SpringAiBoundary
+Content-Disposition: form-data; name="image"; filename="ui-review-sample.png"
+Content-Type: image/png
+
+< ./assets/ui-review-sample.png
+--SpringAiBoundary--
+
+### 5. Receipt extraction as typed DTO
+POST {{baseUrl}}/api/multimodal/extract-receipt
+Content-Type: multipart/form-data; boundary=SpringAiBoundary
+
+--SpringAiBoundary
+Content-Disposition: form-data; name="image"; filename="receipt-sample.png"
+Content-Type: image/png
+
+< ./assets/receipt-sample.png
+--SpringAiBoundary--
+
+### 6. Bad request example: missing image
+POST {{baseUrl}}/api/multimodal/extract-receipt
+Content-Type: multipart/form-data; boundary=SpringAiBoundary
+
+--SpringAiBoundary--
+
+### 7. Bad request example: unsupported content type
+POST {{baseUrl}}/api/multimodal/extract-receipt
+Content-Type: multipart/form-data; boundary=SpringAiBoundary
+
+--SpringAiBoundary
+Content-Disposition: form-data; name="image"; filename="not-image.txt"
+Content-Type: text/plain
+
+this is not an image
+--SpringAiBoundary--
