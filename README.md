@@ -125,6 +125,37 @@ ReceiptExtraction receipt = chatClient.prompt()
     .entity(ReceiptExtraction.class);
 ```
 
+### Receipt expense review with tool calling
+
+```bash
+curl -X POST http://localhost:8080/api/multimodal/check-expense \
+  -F "image=@http/assets/receipt-sample.png" \
+  -F "purpose=팀 회의 점심 식대로 사용했습니다. 회사 경비로 처리 가능한지 확인해주세요."
+```
+
+이 엔드포인트는 두 단계를 보여줍니다.
+
+1. 영수증 이미지를 `ReceiptExtraction` DTO로 구조화합니다.
+2. 추출된 영수증과 사용 목적을 바탕으로 `ExpensePolicyTools`의 `@Tool` 메서드를 사용해 회사 경비 규정을 조회하고 `ExpenseDecision`을 반환합니다.
+
+핵심 코드는 아래 흐름입니다.
+
+```java
+ExpenseDecision decision = chatClient.prompt()
+    .system("회사 경비 규정은 추측하지 말고 제공된 도구로 조회하세요.")
+    .user("영수증 추출 결과와 사용 목적을 바탕으로 경비 처리 가능 여부를 판단하세요.")
+    .tools(expensePolicyTools)
+    .call()
+    .entity(ExpenseDecision.class);
+```
+
+실제 모델 모드에서는 로그에서 도구 호출을 확인할 수 있습니다.
+
+```text
+Expense policy tool called category=식비
+OpenAI token usage operation=check-expense.review ...
+```
+
 ## Verify without an API key
 
 ```bash
@@ -132,9 +163,52 @@ ReceiptExtraction receipt = chatClient.prompt()
 SPRING_PROFILES_ACTIVE=mock ./gradlew --gradle-user-home .gradle-cache bootRun
 ```
 
+mock 모드에서 `POST /api/multimodal/check-expense`를 호출하면 실제 모델이나 도구 호출 없이 고정 응답으로 API 모양을 확인할 수 있습니다.
+
+## Test tool calling
+
+### 1. Compile and run tests
+
+```bash
+./gradlew --gradle-user-home .gradle-cache test
+```
+
+### 2. Run in mock mode
+
+```bash
+SPRING_PROFILES_ACTIVE=mock ./gradlew --gradle-user-home .gradle-cache bootRun
+```
+
+Then run request `8. Receipt expense policy check with tool calling` in [http/multimodal-demo.http](./http/multimodal-demo.http).
+
+Expected result:
+
+- HTTP status is `200`.
+- `task` is `check-expense`.
+- `decision.status` is `APPROVED`.
+- The response shape includes both `receipt` and `decision`.
+
+### 3. Run with OpenAI tool calling
+
+```bash
+export OPENAI_API_KEY="your-api-key"
+export OPENAI_CHAT_MODEL="gpt-4o"
+./gradlew --gradle-user-home .gradle-cache bootRun
+```
+
+Then run the same request in [http/multimodal-demo.http](./http/multimodal-demo.http).
+
+Expected result:
+
+- The image is first extracted into `ReceiptExtraction`.
+- The model calls `ExpensePolicyTools#getExpensePolicy`.
+- The log includes `Expense policy tool called category=...`.
+- The final response includes `decision.status`, `decision.category`, `decision.reason`, and `decision.policySummary`.
+
 ## Safety notes
 
 - 얼굴, 신분증, 차량 번호, 집 내부, 회사 화면 등 민감 정보가 포함된 이미지는 실습에 사용하지 마세요.
 - 이미지 속 텍스트를 모델이 잘못 읽을 수 있으므로 숫자, 날짜, 금액은 반드시 원본과 대조하세요.
 - 스크린샷 안에 보이지 않는 내용은 모델이 추정하지 않도록 프롬프트에서 제한하세요.
 - 이 샘플은 강의용으로 multipart `Content-Type`을 검사합니다. 운영 환경에서는 파일 시그니처 검사, 악성 파일 검사, 저장소 격리 같은 추가 검증이 필요합니다.
+- Tool Calling 도구는 필요한 요청에만 연결하세요. 이 예제는 읽기 전용 규정 조회 도구만 모델에게 제공합니다.

@@ -12,6 +12,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.example.multimodalai.dto.AnalysisResponse;
 import com.example.multimodalai.dto.ApiInfoResponse;
+import com.example.multimodalai.dto.ExpenseReviewResponse;
 import com.example.multimodalai.dto.ReceiptAnalysisResponse;
 import com.example.multimodalai.service.MultimodalAnalysisService;
 
@@ -34,7 +35,8 @@ public class MultimodalController {
                 List.of(
                         "POST /api/multimodal/analyze-image",
                         "POST /api/multimodal/review-ui",
-                        "POST /api/multimodal/extract-receipt"
+                        "POST /api/multimodal/extract-receipt",
+                        "POST /api/multimodal/check-expense"
                 )
         );
     }
@@ -58,5 +60,13 @@ public class MultimodalController {
     @PostMapping(value = "/extract-receipt", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     ReceiptAnalysisResponse extractReceipt(@RequestParam("image") MultipartFile image) {
         return analysisService.extractReceipt(image);
+    }
+
+    @PostMapping(value = "/check-expense", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    ExpenseReviewResponse checkExpense(
+            @RequestParam("image") MultipartFile image,
+            @RequestParam(value = "purpose", required = false) String purpose
+    ) {
+        return analysisService.checkExpense(image, purpose);
     }
 }

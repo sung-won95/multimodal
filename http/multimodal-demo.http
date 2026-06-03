@@ -71,3 +71,18 @@ Content-Type: text/plain
 
 this is not an image
 --SpringAiBoundary--
+
+### 8. Receipt expense policy check with tool calling
+POST {{baseUrl}}/api/multimodal/check-expense
+Content-Type: multipart/form-data; boundary=SpringAiBoundary
+
+--SpringAiBoundary
+Content-Disposition: form-data; name="purpose"
+
+팀 회의 점심 식대로 사용했습니다. 회사 경비로 처리 가능한지 확인해주세요.
+--SpringAiBoundary
+Content-Disposition: form-data; name="image"; filename="receipt-sample.png"
+Content-Type: image/png
+
+< ./assets/receipt-sample.png
+--SpringAiBoundary--

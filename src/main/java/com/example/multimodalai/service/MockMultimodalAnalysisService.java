@@ -8,6 +8,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.example.multimodalai.dto.AnalysisResponse;
+import com.example.multimodalai.dto.ExpenseDecision;
+import com.example.multimodalai.dto.ExpenseReviewResponse;
 import com.example.multimodalai.dto.ReceiptAnalysisResponse;
 import com.example.multimodalai.dto.ReceiptExtraction;
 import com.example.multimodalai.dto.ReceiptItem;
@@ -66,5 +68,34 @@ public class MockMultimodalAnalysisService implements MultimodalAnalysisService 
                 List.of("mock 프로필에서는 실제 OCR/이미지 분석을 수행하지 않습니다.")
         );
         return ReceiptAnalysisResponse.of("extract-receipt", media, receipt);
+    }
+
+    @Override
+    public ExpenseReviewResponse checkExpense(MultipartFile image, String purpose) {
+        UploadedMedia media = uploadedMediaFactory.from(image);
+        ReceiptExtraction receipt = new ReceiptExtraction(
+                "Mock Store",
+                "2026-06-04",
+                List.of(new ReceiptItem(
+                        "팀 회의 점심 식대",
+                        1,
+                        new BigDecimal("11000"),
+                        new BigDecimal("11000"),
+                        1.0
+                )),
+                new BigDecimal("10000"),
+                new BigDecimal("1000"),
+                new BigDecimal("11000"),
+                List.of("mock 프로필에서는 실제 이미지 분석을 수행하지 않습니다.")
+        );
+        ExpenseDecision decision = new ExpenseDecision(
+                "APPROVED",
+                "식비",
+                new BigDecimal("11000"),
+                "mock 응답입니다. 식비 한도 30000원 이하로 승인 가능한 예시입니다.",
+                "업무 관련 식사는 1인 30000원까지 허용됩니다.",
+                List.of("실제 수업에서는 OpenAI 프로필로 Tool Calling 동작을 확인하세요.")
+        );
+        return ExpenseReviewResponse.of("check-expense", media, receipt, decision);
     }
 }

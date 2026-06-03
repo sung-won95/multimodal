@@ -11,10 +11,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.example.multimodalai.dto.AnalysisResponse;
+import com.example.multimodalai.dto.ExpenseDecision;
+import com.example.multimodalai.dto.ExpenseReviewResponse;
 import com.example.multimodalai.dto.ReceiptAnalysisResponse;
 import com.example.multimodalai.dto.ReceiptExtraction;
 import com.example.multimodalai.media.UploadedMedia;
 import com.example.multimodalai.media.UploadedMediaFactory;
+import com.example.multimodalai.tool.ExpensePolicyTools;
 
 @Service
 @Profile("!mock")
@@ -24,13 +27,16 @@ public class OpenAiMultimodalAnalysisService implements MultimodalAnalysisServic
 
     private final ChatClient chatClient;
     private final UploadedMediaFactory uploadedMediaFactory;
+    private final ExpensePolicyTools expensePolicyTools;
 
     public OpenAiMultimodalAnalysisService(
             ChatClient.Builder chatClientBuilder,
-            UploadedMediaFactory uploadedMediaFactory
+            UploadedMediaFactory uploadedMediaFactory,
+            ExpensePolicyTools expensePolicyTools
     ) {
         this.chatClient = chatClientBuilder.build();
         this.uploadedMediaFactory = uploadedMediaFactory;
+        this.expensePolicyTools = expensePolicyTools;
     }
 
     @Override
@@ -72,34 +78,21 @@ public class OpenAiMultimodalAnalysisService implements MultimodalAnalysisServic
     @Override
     public ReceiptAnalysisResponse extractReceipt(MultipartFile image) {
         UploadedMedia media = uploadedMediaFactory.from(image);
-        String prompt = """
-                첨부한 영수증 또는 표 이미지를 읽고 구조화해주세요.
-
-                출력은 아래 Java DTO에 매핑 가능한 JSON 객체 하나만 사용하세요.
-                형식:
-                {
-                  "merchant": "상호명 또는 null",
-                  "date": "날짜 또는 null",
-                  "items": [
-                    {
-                      "name": "품목명",
-                      "quantity": 1,
-                      "unitPrice": 1000,
-                      "lineTotal": 1000,
-                      "confidence": 0.9
-                    }
-                  ],
-                  "subtotal": 1000,
-                  "tax": 100,
-                  "total": 1100,
-                  "needsReview": ["확실하지 않은 항목"]
-                }
-
-                금액과 수량은 숫자로 출력하세요.
-                흐릿하거나 보이지 않는 값은 추측하지 말고 null 또는 needsReview에 기록하세요.
-                """;
-        ReceiptExtraction receipt = callWithReceipt("extract-receipt", media, prompt, defaultSystemPrompt());
+        ReceiptExtraction receipt = callWithReceipt("extract-receipt", media, receiptExtractionPrompt(), defaultSystemPrompt());
         return ReceiptAnalysisResponse.of("extract-receipt", media, receipt);
+    }
+
+    @Override
+    public ExpenseReviewResponse checkExpense(MultipartFile image, String purpose) {
+        UploadedMedia media = uploadedMediaFactory.from(image);
+        ReceiptExtraction receipt = callWithReceipt(
+                "check-expense.extract-receipt",
+                media,
+                receiptExtractionPrompt(),
+                defaultSystemPrompt()
+        );
+        ExpenseDecision decision = callExpenseReviewWithTools(receipt, purpose);
+        return ExpenseReviewResponse.of("check-expense", media, receipt, decision);
     }
 
     private String callWithImage(String operation, UploadedMedia media, String userPrompt, String systemPrompt) {
@@ -126,6 +119,66 @@ public class OpenAiMultimodalAnalysisService implements MultimodalAnalysisServic
 
         logTokenUsage(operation, response.getResponse());
         return response.getEntity();
+    }
+
+    private ExpenseDecision callExpenseReviewWithTools(ReceiptExtraction receipt, String purpose) {
+        ResponseEntity<ChatResponse, ExpenseDecision> response = chatClient.prompt()
+                .system("""
+                        당신은 회사 경비 검토 담당 AI 조교입니다.
+
+                        반드시 지켜야 할 규칙:
+                        1. 회사 경비 규정은 추측하지 말고 제공된 도구로 조회하세요.
+                        2. 영수증의 총액, 품목, 사용 목적을 보고 가장 적절한 카테고리를 고르세요.
+                        3. 카테고리를 고른 뒤 getExpensePolicy 도구로 규정을 확인하세요.
+                        4. 도구 결과에 없는 규정은 만들어내지 마세요.
+                        5. 최종 status는 APPROVED, REJECTED, NEEDS_REVIEW 중 하나만 사용하세요.
+                        6. 영수증 추출 결과에 needsReview가 있으면 최종 판단에도 반영하세요.
+                        """)
+                .user("""
+                        영수증 추출 결과:
+                        %s
+
+                        사용 목적:
+                        %s
+
+                        위 정보를 바탕으로 회사 경비 처리 가능 여부를 판단하세요.
+                        응답은 ExpenseDecision DTO에 매핑 가능한 JSON 객체 하나로 작성하세요.
+                        """.formatted(receipt, blankToDefault(purpose, "사용 목적이 제공되지 않았습니다.")))
+                .tools(expensePolicyTools)
+                .call()
+                .responseEntity(ExpenseDecision.class);
+
+        logTokenUsage("check-expense.review", response.getResponse());
+        return response.getEntity();
+    }
+
+    private static String receiptExtractionPrompt() {
+        return """
+                첨부한 영수증 또는 표 이미지를 읽고 구조화해주세요.
+
+                출력은 아래 Java DTO에 매핑 가능한 JSON 객체 하나만 사용하세요.
+                형식:
+                {
+                  "merchant": "상호명 또는 null",
+                  "date": "날짜 또는 null",
+                  "items": [
+                    {
+                      "name": "품목명",
+                      "quantity": 1,
+                      "unitPrice": 1000,
+                      "lineTotal": 1000,
+                      "confidence": 0.9
+                    }
+                  ],
+                  "subtotal": 1000,
+                  "tax": 100,
+                  "total": 1100,
+                  "needsReview": ["확실하지 않은 항목"]
+                }
+
+                금액과 수량은 숫자로 출력하세요.
+                흐릿하거나 보이지 않는 값은 추측하지 말고 null 또는 needsReview에 기록하세요.
+                """;
     }
 
     private static void logTokenUsage(String operation, ChatResponse response) {
