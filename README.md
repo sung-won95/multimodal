@@ -2,6 +2,11 @@
 
 Spring Boot 4.0 기반 멀티모달 Spring AI 강의용 실습 프로젝트입니다.
 
+## Lecture materials
+
+- [Spring AI Tool Calling 실습 강의자료](./docs/spring-ai-tool-calling-lecture.md)
+- [HTTP 요청 모음](./http/multimodal-demo.http)
+
 ## Stack
 
 - Java 21
